@@ -9,28 +9,24 @@ struct FlipClockScreenView: View {
     @State private var timer: Timer?
 
     private let koreanLocale = Locale(identifier: "ko_KR")
+    private let clockScreenFraction: CGFloat = 0.6
 
     init(isPreview: Bool = false) {
         self.isPreview = isPreview
     }
 
-    private var layoutScale: CGFloat {
-        isPreview ? 0.38 : 4.0
-    }
-
-    private var tileWidth: CGFloat { 100 * layoutScale }
-    private var tileHeight: CGFloat { 140 * layoutScale }
-    private var fontSize: CGFloat { 110 * layoutScale }
-    private var dateFontSize: CGFloat { isPreview ? 10 : 88 }
-    private var tempFontSize: CGFloat { isPreview ? 8 : 72 }
-    private var contentSpacing: CGFloat { isPreview ? 8 : 112 }
-
     var body: some View {
         GeometryReader { geometry in
+            let layout = ClockLayout.forScreen(
+                size: geometry.size,
+                clockFraction: clockScreenFraction,
+                showWeather: !isPreview
+            )
+
             ZStack {
                 Color.black
 
-                VStack(spacing: contentSpacing) {
+                VStack(spacing: layout.contentSpacing) {
                     FlipClockView(
                         hourTens: hourTens,
                         hourOnes: hourOnes,
@@ -38,27 +34,27 @@ struct FlipClockScreenView: View {
                         minuteOnes: minuteOnes,
                         secondTens: secondTens,
                         secondOnes: secondOnes,
-                        tileWidth: tileWidth,
-                        tileHeight: tileHeight,
-                        fontSize: fontSize,
-                        colonSize: max(4, 10 * layoutScale),
-                        colonSpacing: max(6, 18 * layoutScale),
-                        digitSpacing: max(4, 12 * layoutScale)
+                        tileWidth: layout.tileWidth,
+                        tileHeight: layout.tileHeight,
+                        fontSize: layout.fontSize,
+                        colonSize: layout.colonSize,
+                        colonSpacing: layout.colonSpacing,
+                        digitSpacing: layout.digitSpacing
                     )
 
                     Text(dateString)
-                        .font(.system(size: dateFontSize, weight: .medium))
+                        .font(.system(size: layout.dateFontSize, weight: .medium))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
 
                     if !isPreview {
                         Text(temperatureString)
-                            .font(.system(size: tempFontSize, weight: .regular))
+                            .font(.system(size: layout.tempFontSize, weight: .regular))
                             .foregroundStyle(Color.white.opacity(0.45))
                     }
                 }
-                .frame(maxWidth: geometry.size.width, maxHeight: geometry.size.height)
+                .frame(width: geometry.size.width, height: geometry.size.height)
             }
         }
         .ignoresSafeArea()
@@ -118,6 +114,59 @@ struct FlipClockScreenView: View {
         }
         RunLoop.main.add(newTimer, forMode: .common)
         timer = newTimer
+    }
+}
+
+private struct ClockLayout {
+    let tileWidth: CGFloat
+    let tileHeight: CGFloat
+    let fontSize: CGFloat
+    let colonSize: CGFloat
+    let colonSpacing: CGFloat
+    let digitSpacing: CGFloat
+    let dateFontSize: CGFloat
+    let tempFontSize: CGFloat
+    let contentSpacing: CGFloat
+
+    /// 시계 행이 화면 너비의 `clockFraction`(기본 60%)를 차지하도록 타일 크기를 계산합니다.
+    static func forScreen(size: CGSize, clockFraction: CGFloat, showWeather: Bool) -> ClockLayout {
+        guard size.width > 0, size.height > 0 else {
+            return fallback(tileWidth: 40)
+        }
+
+        let targetClockWidth = size.width * clockFraction
+
+        // 6 tiles + 2 colons + 7 gaps (비율은 기본 100pt 타일 디자인 기준)
+        let horizontalUnits: CGFloat = 7.2
+        var tileW = targetClockWidth / horizontalUnits
+
+        // 날짜·날씨까지 포함해 세로 overflow 방지
+        let metadataUnits: CGFloat = showWeather ? 0.68 : 0.50
+        let verticalUnits: CGFloat = 1.4 + metadataUnits
+        let maxTileWFromHeight = (size.height * 0.9) / verticalUnits
+
+        tileW = min(tileW, maxTileWFromHeight)
+        tileW = max(tileW, 16)
+
+        return layout(forTileWidth: tileW)
+    }
+
+    private static func layout(forTileWidth tileW: CGFloat) -> ClockLayout {
+        ClockLayout(
+            tileWidth: tileW,
+            tileHeight: tileW * 1.4,
+            fontSize: tileW * 1.1,
+            colonSize: max(3, tileW * 0.1),
+            colonSpacing: max(4, tileW * 0.18),
+            digitSpacing: max(3, tileW * 0.12),
+            dateFontSize: max(8, tileW * 0.22),
+            tempFontSize: max(7, tileW * 0.18),
+            contentSpacing: max(6, tileW * 0.28)
+        )
+    }
+
+    private static func fallback(tileWidth: CGFloat) -> ClockLayout {
+        layout(forTileWidth: tileWidth)
     }
 }
 
