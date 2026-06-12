@@ -9,7 +9,7 @@ struct FlipClockScreenView: View {
     @State private var timer: Timer?
 
     private let koreanLocale = Locale(identifier: "ko_KR")
-    private let clockScreenFraction: CGFloat = 0.6
+    private let clockScreenFraction: CGFloat = 0.78
 
     init(isPreview: Bool = false) {
         self.isPreview = isPreview
@@ -32,11 +32,11 @@ struct FlipClockScreenView: View {
                         hourOnes: hourOnes,
                         minuteTens: minuteTens,
                         minuteOnes: minuteOnes,
-                        secondTens: secondTens,
-                        secondOnes: secondOnes,
                         tileWidth: layout.tileWidth,
                         tileHeight: layout.tileHeight,
+                        slotHeight: layout.slotHeight,
                         fontSize: layout.fontSize,
+                        fontScaleY: layout.fontScaleY,
                         colonSize: layout.colonSize,
                         colonSpacing: layout.colonSpacing,
                         digitSpacing: layout.digitSpacing
@@ -79,8 +79,6 @@ struct FlipClockScreenView: View {
     private var hourOnes: String { digitPair(for: .hour).1 }
     private var minuteTens: String { digitPair(for: .minute).0 }
     private var minuteOnes: String { digitPair(for: .minute).1 }
-    private var secondTens: String { digitPair(for: .second).0 }
-    private var secondOnes: String { digitPair(for: .second).1 }
 
     private func digitPair(for component: Calendar.Component) -> (String, String) {
         let value = Calendar.current.component(component, from: now)
@@ -120,7 +118,9 @@ struct FlipClockScreenView: View {
 private struct ClockLayout {
     let tileWidth: CGFloat
     let tileHeight: CGFloat
+    let slotHeight: CGFloat
     let fontSize: CGFloat
+    let fontScaleY: CGFloat
     let colonSize: CGFloat
     let colonSpacing: CGFloat
     let digitSpacing: CGFloat
@@ -128,45 +128,55 @@ private struct ClockLayout {
     let tempFontSize: CGFloat
     let contentSpacing: CGFloat
 
-    /// 시계 행이 화면 너비의 `clockFraction`(기본 60%)를 차지하도록 타일 크기를 계산합니다.
+    private static let fontStretchY: CGFloat = 1.28
+    private static let fontMarginRatio: CGFloat = 0.2   // 폰트 크기 대비 좌우·상하 마진 20%
+    private static let glyphWidthRatio: CGFloat = 0.72    // 숫자 가로 점유 비율
+
+    /// 타일 너비 = 숫자 가로 + 양쪽 마진(각 fontSize × 20%)
+    private static var tileWidthPerFont: CGFloat {
+        glyphWidthRatio + fontMarginRatio * 2
+    }
+
     static func forScreen(size: CGSize, clockFraction: CGFloat, showWeather: Bool) -> ClockLayout {
         guard size.width > 0, size.height > 0 else {
-            return fallback(tileWidth: 40)
+            return layout(forSlotWidth: 40)
         }
 
         let targetClockWidth = size.width * clockFraction
+        let horizontalUnits: CGFloat = 4.8
+        var slotW = targetClockWidth / horizontalUnits
 
-        // 6 tiles + 2 colons + 7 gaps (비율은 기본 100pt 타일 디자인 기준)
-        let horizontalUnits: CGFloat = 7.2
-        var tileW = targetClockWidth / horizontalUnits
-
-        // 날짜·날씨까지 포함해 세로 overflow 방지
+        let slotH = slotW * (fontStretchY + fontMarginRatio * 2) / tileWidthPerFont
         let metadataUnits: CGFloat = showWeather ? 0.68 : 0.50
-        let verticalUnits: CGFloat = 1.4 + metadataUnits
-        let maxTileWFromHeight = (size.height * 0.9) / verticalUnits
+        let verticalUnits = (slotH / slotW) + metadataUnits
+        let maxSlotWFromHeight = (size.height * 0.9) / verticalUnits
 
-        tileW = min(tileW, maxTileWFromHeight)
-        tileW = max(tileW, 16)
+        slotW = min(slotW, maxSlotWFromHeight)
+        slotW = max(slotW, 16)
 
-        return layout(forTileWidth: tileW)
+        return layout(forSlotWidth: slotW)
     }
 
-    private static func layout(forTileWidth tileW: CGFloat) -> ClockLayout {
-        ClockLayout(
+    private static func layout(forSlotWidth slotW: CGFloat) -> ClockLayout {
+        let fontSize = slotW / tileWidthPerFont
+        let margin = fontSize * fontMarginRatio
+        let tileW = slotW
+        let tileH = fontSize * fontStretchY + margin * 2
+        let slotH = tileH
+
+        return ClockLayout(
             tileWidth: tileW,
-            tileHeight: tileW * 1.4,
-            fontSize: tileW * 1.1,
-            colonSize: max(3, tileW * 0.1),
-            colonSpacing: max(4, tileW * 0.18),
-            digitSpacing: max(3, tileW * 0.12),
-            dateFontSize: max(8, tileW * 0.22),
-            tempFontSize: max(7, tileW * 0.18),
-            contentSpacing: max(6, tileW * 0.28)
+            tileHeight: tileH,
+            slotHeight: slotH,
+            fontSize: fontSize,
+            fontScaleY: fontStretchY,
+            colonSize: max(3, slotW * 0.09),
+            colonSpacing: max(4, slotH * 0.14),
+            digitSpacing: max(3, slotW * 0.1),
+            dateFontSize: max(8, slotW * 0.22),
+            tempFontSize: max(7, slotW * 0.18),
+            contentSpacing: max(6, slotW * 0.28)
         )
-    }
-
-    private static func fallback(tileWidth: CGFloat) -> ClockLayout {
-        layout(forTileWidth: tileWidth)
     }
 }
 
